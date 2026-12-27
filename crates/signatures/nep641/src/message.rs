@@ -535,3 +535,65 @@ const _: () = {
         }
     }
 };
+
+#[cfg(all(test, feature = "borsh", feature = "digest", feature = "json"))]
+mod tests {
+    use super::*;
+
+    /// Canonical test vectors, published for implementations in other languages.
+    const VECTORS: &str = include_str!("../vectors/offchain_message.json");
+
+    /// The formula [`OffchainMessage::hash`] implements, as the test vectors publish it.
+    const ALGORITHM: &str = "SHA3_256(domain_separator || borsh(message))";
+
+    #[derive(::serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct TestVectors {
+        domain_separator: String,
+        algorithm: String,
+        vectors: Vec<TestVector>,
+    }
+
+    #[derive(::serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct TestVector {
+        name: String,
+        description: String,
+        message: OffchainMessage,
+        hash: String,
+    }
+
+    #[test]
+    fn offchain_message_hash_vectors() {
+        let TestVectors {
+            domain_separator,
+            algorithm,
+            vectors,
+        } = serde_json::from_str(VECTORS).expect("invalid test vectors");
+
+        assert_eq!(
+            domain_separator.as_bytes(),
+            OffchainMessage::DOMAIN_SEPARATOR,
+            "domain separator drifted from the test vectors",
+        );
+        assert_eq!(
+            algorithm, ALGORITHM,
+            "algorithm drifted from the test vectors",
+        );
+        assert!(!vectors.is_empty(), "no test vectors");
+
+        for TestVector {
+            name,
+            description,
+            message,
+            hash,
+        } in vectors
+        {
+            assert_eq!(
+                hex::encode(message.hash()),
+                hash,
+                "vector '{name}': {description}",
+            );
+        }
+    }
+}
